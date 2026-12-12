@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShortPulse — Python URL Shortener</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">🔗</div>
+        <div>
+          <h1>ShortPulse</h1>
+          <p class="muted">Self-Hosted URL Shortener, Analytics &amp; QR Codes</p>
+        </div>
+      </div>
+      <div class="top-stats">
+        <div class="stat-pill"><strong id="stat-links">0</strong> Links</div>
+        <div class="stat-pill"><strong id="stat-clicks">0</strong> Clicks</div>
+        <div class="stat-pill" title="In-memory LRU cache hits"><strong id="stat-cache">0</strong> Cache Hits</div>
+        <button id="btn-theme" class="btn btn-ghost btn-sm">☀️</button>
+      </div>
+    </header>
+
+    <!-- Create Short Link Card -->
+    <section class="card">
+      <h2>Shorten a URL</h2>
+      <form id="create-form" class="form">
+        <div class="form-row">
+          <div class="field grow">
+            <label for="target-url">Destination URL *</label>
+            <input type="url" id="target-url" placeholder="https://example.com/very/long/article?utm_source=..." required />
+          </div>
+          <div class="field">
+            <label for="custom-alias">Custom Alias (optional)</label>
+            <input type="text" id="custom-alias" placeholder="e.g. portfolio" pattern="[A-Za-z0-9_-]{3,40}" />
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary>Advanced Options (Title, Expiration, Max Clicks, Password)</summary>
+          <div class="form-row" style="margin-top: 12px;">
+            <div class="field grow">
+              <label for="link-title">Label / Title</label>
+              <input type="text" id="link-title" placeholder="GitHub Portfolio, Launch Post..." />
+            </div>
+            <div class="field">
+              <label for="expires-at">Expires At</label>
+              <input type="datetime-local" id="expires-at" />
+            </div>
+            <div class="field">
+              <label for="max-clicks">Max Clicks</label>
+              <input type="number" id="max-clicks" min="1" placeholder="Unlimited" />
+            </div>
+            <div class="field">
+              <label for="link-password">Password Protect</label>
+              <input type="password" id="link-password" placeholder="Optional password" />
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">⚡ Create Short Link</button>
+        </div>
+      </form>
+
+      <div id="just-created" class="created-banner hidden">
+        <div>
+          <span class="muted">Short URL ready:</span>
+          <a id="created-url" href="#" target="_blank" rel="noopener"></a>
+        </div>
+        <div class="actions">
+          <button id="btn-copy-created" class="btn btn-primary btn-sm">📋 Copy</button>
+          <button id="btn-qr-created" class="btn btn-ghost btn-sm">📱 QR Code</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Link List -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Your Short Links</h2>
+        <input type="search" id="search-links" placeholder="Search aliases, titles, or URLs..." />
+      </div>
+      <div id="links-list" class="links-list"></div>
+    </section>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3 id="qr-title">QR Code</h3>
+        <button id="btn-close-qr" class="icon-btn">✕</button>
+      </div>
+      <div class="qr-body">
+        <img id="qr-img" alt="QR Code" />
+        <code id="qr-url-text"></code>
+        <a id="qr-download" class="btn btn-primary" download>⬇ Download SVG</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analytics Modal -->
+  <div id="analytics-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="an-title">Link Analytics</h3>
+          <p id="an-sub" class="muted"></p>
+        </div>
+        <button id="btn-close-an" class="icon-btn">✕</button>
+      </div>
+      <div id="an-body" class="an-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
