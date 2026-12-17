@@ -1,125 +1,410 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ShortPulse — Python URL Shortener</title>
+  <title>Linkmark · URL Shortener & QR Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="container">
+  <div class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <div class="logo">🔗</div>
-        <div>
-          <h1>ShortPulse</h1>
-          <p class="muted">Self-Hosted URL Shortener, Analytics &amp; QR Codes</p>
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">Linkmark</div>
+            <div class="brand-sub">Branded Links, UTM Builder &amp; ISO QR Studio</div>
+          </div>
         </div>
-      </div>
-      <div class="top-stats">
-        <div class="stat-pill"><strong id="stat-links">0</strong> Links</div>
-        <div class="stat-pill"><strong id="stat-clicks">0</strong> Clicks</div>
-        <div class="stat-pill" title="In-memory LRU cache hits"><strong id="stat-cache">0</strong> Cache Hits</div>
-        <button id="btn-theme" class="btn btn-ghost btn-sm">☀️</button>
+        <div class="topbar-actions">
+          <a class="ghost-btn" href="/docs" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            API Docs
+          </a>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle Dark / Light theme">
+            <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+            <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+          </button>
+        </div>
       </div>
     </header>
 
-    <!-- Create Short Link Card -->
-    <section class="card">
-      <h2>Shorten a URL</h2>
-      <form id="create-form" class="form">
-        <div class="form-row">
-          <div class="field grow">
-            <label for="target-url">Destination URL *</label>
-            <input type="url" id="target-url" placeholder="https://example.com/very/long/article?utm_source=..." required />
-          </div>
-          <div class="field">
-            <label for="custom-alias">Custom Alias (optional)</label>
-            <input type="text" id="custom-alias" placeholder="e.g. portfolio" pattern="[A-Za-z0-9_-]{3,40}" />
-          </div>
-        </div>
+    <main class="studio-main">
+      <!-- KPI Strip -->
+      <section class="kpi-strip" aria-label="Link metrics overview">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Links</span>
+          <strong id="kpi-total-links" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Active Links</span>
+          <strong id="kpi-active-links" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Total Clicks</span>
+          <strong id="kpi-total-clicks" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Cached Routes</span>
+          <strong id="kpi-cache-size" class="kpi-value">0</strong>
+        </article>
+      </section>
 
-        <details class="advanced">
-          <summary>Advanced Options (Title, Expiration, Max Clicks, Password)</summary>
-          <div class="form-row" style="margin-top: 12px;">
-            <div class="field grow">
-              <label for="link-title">Label / Title</label>
-              <input type="text" id="link-title" placeholder="GitHub Portfolio, Launch Post..." />
-            </div>
-            <div class="field">
-              <label for="expires-at">Expires At</label>
-              <input type="datetime-local" id="expires-at" />
-            </div>
-            <div class="field">
-              <label for="max-clicks">Max Clicks</label>
-              <input type="number" id="max-clicks" min="1" placeholder="Unlimited" />
-            </div>
-            <div class="field">
-              <label for="link-password">Password Protect</label>
-              <input type="password" id="link-password" placeholder="Optional password" />
+      <!-- Workspace Split Grid -->
+      <div class="workspace-grid">
+        <!-- Link Composer -->
+        <section class="panel composer-panel" aria-labelledby="composer-heading">
+          <div class="panel-header">
+            <div>
+              <h1 id="composer-heading">Create Short Link</h1>
+              <p>Generate branded aliases, campaign UTM tracking, gated redirects, and vector QR codes.</p>
             </div>
           </div>
-        </details>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">⚡ Create Short Link</button>
-        </div>
-      </form>
+          <div id="error-banner" class="error-banner" role="alert" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span id="error-banner-text"></span>
+          </div>
 
-      <div id="just-created" class="created-banner hidden">
-        <div>
-          <span class="muted">Short URL ready:</span>
-          <a id="created-url" href="#" target="_blank" rel="noopener"></a>
-        </div>
-        <div class="actions">
-          <button id="btn-copy-created" class="btn btn-primary btn-sm">📋 Copy</button>
-          <button id="btn-qr-created" class="btn btn-ghost btn-sm">📱 QR Code</button>
-        </div>
+          <form id="create-link-form" novalidate>
+            <div class="field-group">
+              <label for="target-url">Destination URL</label>
+              <div class="input-with-action">
+                <input
+                  id="target-url"
+                  name="target_url"
+                  type="url"
+                  placeholder="https://example.com/product/launch"
+                  required
+                />
+                <button id="fetch-title-btn" class="secondary-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  Fetch Title
+                </button>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="field-group">
+                <label for="custom-alias">Custom Alias <span class="muted">(optional)</span></label>
+                <div class="prefix-input">
+                  <span class="prefix-chip">/</span>
+                  <input
+                    id="custom-alias"
+                    name="custom_alias"
+                    type="text"
+                    placeholder="launch-2026"
+                    maxlength="40"
+                  />
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="link-title">Label / Title <span class="muted">(optional)</span></label>
+                <input
+                  id="link-title"
+                  name="title"
+                  type="text"
+                  placeholder="Q4 Product Launch"
+                  maxlength="120"
+                />
+              </div>
+            </div>
+
+            <!-- UTM Campaign Builder -->
+            <details id="utm-details" class="accordion">
+              <summary>
+                <span>UTM Campaign Builder</span>
+                <svg class="chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </summary>
+              <div class="accordion-body">
+                <div class="three-col">
+                  <div class="field-group">
+                    <label for="utm-source">Source</label>
+                    <input id="utm-source" name="utm_source" type="text" placeholder="newsletter" maxlength="80" />
+                  </div>
+                  <div class="field-group">
+                    <label for="utm-medium">Medium</label>
+                    <input id="utm-medium" name="utm_medium" type="text" placeholder="email" maxlength="80" />
+                  </div>
+                  <div class="field-group">
+                    <label for="utm-campaign">Campaign</label>
+                    <input id="utm-campaign" name="utm_campaign" type="text" placeholder="spring_drop" maxlength="80" />
+                  </div>
+                </div>
+                <div class="utm-preview" aria-live="polite">
+                  <span class="utm-preview-label">Final destination preview</span>
+                  <code id="utm-preview-url">Enter a destination URL above</code>
+                </div>
+              </div>
+            </details>
+
+            <!-- Access & Limits -->
+            <details id="limits-details" class="accordion">
+              <summary>
+                <span>Access Gate &amp; Expiration Limits</span>
+                <svg class="chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </summary>
+              <div class="accordion-body">
+                <div class="three-col">
+                  <div class="field-group">
+                    <label for="link-password">Passphrase</label>
+                    <input id="link-password" name="password" type="password" placeholder="Leave blank for public" maxlength="128" />
+                  </div>
+                  <div class="field-group">
+                    <label for="max-clicks">Max Clicks</label>
+                    <input id="max-clicks" name="max_clicks" type="number" min="1" placeholder="Unlimited" />
+                  </div>
+                  <div class="field-group">
+                    <label for="expires-at">Expires At</label>
+                    <input id="expires-at" name="expires_at" type="datetime-local" />
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <div class="composer-footer">
+              <button id="submit-link-btn" class="primary-btn" type="submit">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                Shorten &amp; Generate QR
+              </button>
+              <button id="reset-form-btn" class="ghost-btn" type="button">Clear</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Link Inventory -->
+        <section class="panel inventory-panel" aria-labelledby="inventory-heading">
+          <div class="inventory-toolbar">
+            <div>
+              <h2 id="inventory-heading">Link Directory</h2>
+              <p id="inventory-count-label" class="muted-small">0 links tracked</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="search-input" type="search" placeholder="Filter by alias, title, or URL..." aria-label="Search links" />
+              </div>
+              <div class="filter-pills" role="group" aria-label="Filter links by status">
+                <button class="filter-pill is-active" type="button" data-filter="all">All</button>
+                <button class="filter-pill" type="button" data-filter="active">Active</button>
+                <button class="filter-pill" type="button" data-filter="paused">Paused</button>
+                <button class="filter-pill" type="button" data-filter="protected">Protected</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="links-list" class="links-list"></div>
+          <div id="empty-state" class="empty-state" hidden>
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+              </svg>
+            </div>
+            <h3>No links match your current view</h3>
+            <p>Shorten a URL on the left or clear your search filter to see existing links.</p>
+          </div>
+        </section>
       </div>
-    </section>
-
-    <!-- Link List -->
-    <section class="card">
-      <div class="card-head">
-        <h2>Your Short Links</h2>
-        <input type="search" id="search-links" placeholder="Search aliases, titles, or URLs..." />
-      </div>
-      <div id="links-list" class="links-list"></div>
-    </section>
+    </main>
   </div>
 
-  <!-- QR Code Modal -->
-  <div id="qr-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop"></div>
-    <div class="modal-card modal-sm">
-      <div class="modal-head">
-        <h3 id="qr-title">QR Code</h3>
-        <button id="btn-close-qr" class="icon-btn">✕</button>
+  <!-- QR Studio Modal -->
+  <div id="qr-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="qr-modal-title">QR Code Studio</h3>
+          <p id="qr-modal-subtitle" class="mono-sub"></p>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal="qr-modal" aria-label="Close QR studio">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
-      <div class="qr-body">
-        <img id="qr-img" alt="QR Code" />
-        <code id="qr-url-text"></code>
-        <a id="qr-download" class="btn btn-primary" download>⬇ Download SVG</a>
+      <div class="qr-studio-body">
+        <div class="qr-preview-frame" id="qr-preview-frame">
+          <img id="qr-preview-img" alt="Generated QR code" />
+        </div>
+        <div class="qr-controls">
+          <div class="field-group">
+            <label>Foreground Swatch</label>
+            <div class="swatch-row">
+              <button class="swatch-btn is-selected" type="button" data-color="#09090B" style="--swatch:#09090B" aria-label="Ink Black"></button>
+              <button class="swatch-btn" type="button" data-color="#1D4ED8" style="--swatch:#1D4ED8" aria-label="Studio Cobalt"></button>
+              <button class="swatch-btn" type="button" data-color="#0F766E" style="--swatch:#0F766E" aria-label="Teal"></button>
+              <button class="swatch-btn" type="button" data-color="#B91C1C" style="--swatch:#B91C1C" aria-label="Crimson"></button>
+              <button class="swatch-btn" type="button" data-color="#6D28D9" style="--swatch:#6D28D9" aria-label="Violet"></button>
+              <label class="custom-color-wrap" title="Custom Hex Color">
+                <input id="qr-custom-color" type="color" value="#09090B" aria-label="Custom QR foreground color" />
+                <span>Custom</span>
+              </label>
+            </div>
+          </div>
+          <div class="field-group">
+            <label>Encoded Short URL</label>
+            <div class="copy-bar">
+              <code id="qr-short-url"></code>
+              <button id="qr-copy-url-btn" class="secondary-btn" type="button">Copy</button>
+            </div>
+          </div>
+          <div class="download-actions">
+            <a id="qr-download-svg" class="primary-btn" href="#" download>Download SVG</a>
+            <a id="qr-download-png" class="secondary-btn" href="#" download>Download PNG</a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- Analytics Modal -->
-  <div id="analytics-modal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-backdrop"></div>
-    <div class="modal-card">
-      <div class="modal-head">
+  <div id="analytics-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog analytics-dialog" role="dialog" aria-modal="true" aria-labelledby="analytics-modal-title">
+      <div class="modal-header">
         <div>
-          <h3 id="an-title">Link Analytics</h3>
-          <p id="an-sub" class="muted"></p>
+          <h3 id="analytics-modal-title">Click Telemetry</h3>
+          <p id="analytics-modal-subtitle" class="mono-sub"></p>
         </div>
-        <button id="btn-close-an" class="icon-btn">✕</button>
+        <button class="icon-btn" type="button" data-close-modal="analytics-modal" aria-label="Close analytics modal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
-      <div id="an-body" class="an-body"></div>
+      <div id="analytics-body" class="analytics-body">
+        <div class="analytics-summary">
+          <div class="mini-stat">
+            <span>Total Clicks</span>
+            <strong id="an-total-clicks">0</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Last Clicked</span>
+            <strong id="an-last-clicked">—</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Status</span>
+            <strong id="an-status">Active</strong>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h4>14-Day Activity Timeline</h4>
+          <div id="an-timeline-chart" class="timeline-chart"></div>
+        </div>
+        <div class="breakdown-grid">
+          <div class="chart-card">
+            <h4>Top Referrers</h4>
+            <div id="an-referrers" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h4>Browsers</h4>
+            <div id="an-browsers" class="bar-list"></div>
+          </div>
+          <div class="chart-card">
+            <h4>Devices</h4>
+            <div id="an-devices" class="bar-list"></div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- Edit Link Modal -->
+  <div id="edit-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="edit-modal-title">Edit Short Link</h3>
+          <p id="edit-modal-subtitle" class="mono-sub"></p>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal="edit-modal" aria-label="Close edit dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="edit-link-form" class="modal-form">
+        <div class="field-group">
+          <label for="edit-title">Title</label>
+          <input id="edit-title" type="text" maxlength="120" />
+        </div>
+        <div class="field-group">
+          <label for="edit-target-url">Destination URL</label>
+          <input id="edit-target-url" type="url" required />
+        </div>
+        <div class="modal-actions">
+          <button class="ghost-btn" type="button" data-close-modal="edit-modal">Cancel</button>
+          <button class="primary-btn" type="submit">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-modal" class="modal-backdrop" hidden>
+    <div class="modal-dialog confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+      <div class="modal-header">
+        <div>
+          <h3 id="delete-modal-title">Delete Short Link</h3>
+          <p id="delete-modal-subtitle" class="mono-sub"></p>
+        </div>
+      </div>
+      <p class="confirm-copy">This permanently removes the alias and its click telemetry. Existing QR codes pointing to this alias will stop resolving.</p>
+      <div class="modal-actions">
+        <button class="ghost-btn" type="button" data-close-modal="delete-modal">Cancel</button>
+        <button id="confirm-delete-btn" class="danger-btn" type="button">Delete Link</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
   <script src="/app.js"></script>
 </body>
 </html>

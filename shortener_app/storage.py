@@ -15,7 +15,7 @@ import string
 import threading
 from pathlib import Path
 from typing import Any, Iterator
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 BASE62_ALPHABET = string.ascii_letters + string.digits
 ALIAS_PATTERN = re.compile(r"^[A-Za-z0-9_-]{3,40}$")
@@ -44,6 +44,30 @@ def validate_target_url(url: str) -> str:
     if len(clean) > 2048:
         raise ValueError("Target URL exceeds maximum length of 2048 characters.")
     return clean
+
+
+def apply_utm_params(
+    url: str,
+    utm_source: str = "",
+    utm_medium: str = "",
+    utm_campaign: str = "",
+) -> str:
+    """Validate target URL and append non-empty UTM campaign parameters."""
+    clean = validate_target_url(url)
+    utm_fields = {
+        "utm_source": utm_source.strip(),
+        "utm_medium": utm_medium.strip(),
+        "utm_campaign": utm_campaign.strip(),
+    }
+    updates = {k: v for k, v in utm_fields.items() if v}
+    if not updates:
+        return clean
+
+    parsed = urlparse(clean)
+    existing_params = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    existing_params.update(updates)
+    rebuilt = urlunparse(parsed._replace(query=urlencode(existing_params)))
+    return validate_target_url(rebuilt)
 
 
 def hash_password(password: str) -> str:
@@ -288,7 +312,12 @@ class URLShortenerStore:
     # ── CRUD ────────────────────────────────────────────────────────────────
 
     def create_link(self, data: dict[str, Any]) -> dict[str, Any]:
-        target_url = validate_target_url(str(data.get("target_url", "")))
+        target_url = apply_utm_params(
+            str(data.get("target_url", "")),
+            utm_source=str(data.get("utm_source") or ""),
+            utm_medium=str(data.get("utm_medium") or ""),
+            utm_campaign=str(data.get("utm_campaign") or ""),
+        )
         title = str(data.get("title", "")).strip()[:120]
         custom_alias = str(data.get("custom_alias", "")).strip()
 

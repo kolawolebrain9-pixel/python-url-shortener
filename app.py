@@ -1,51 +1,46 @@
-#!/usr/bin/env python3
-"""Entry point for running ShortPulse (python-url-shortener)."""
+"""CLI entry point for the Linkmark URL Shortener application."""
 
 from __future__ import annotations
 
 import argparse
+import os
+from pathlib import Path
+import sys
 import threading
 import webbrowser
-from pathlib import Path
-
-from shortener_app.server import create_server
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="ShortPulse — Self-hosted Python URL Shortener with Analytics & QR Codes."
-    )
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8003)
-    parser.add_argument("--db", default="data/shortener.db")
-    parser.add_argument(
-        "--base-url",
-        default=None,
-        help="Optional public domain base URL (e.g. https://sho.rt).",
-    )
-    parser.add_argument("--no-browser", action="store_true")
-    return parser.parse_args()
+def _ensure_venv() -> None:
+    try:
+        import fastapi  # noqa: F401
+        import uvicorn  # noqa: F401
+        return
+    except ImportError:
+        venv_python = Path(__file__).resolve().parent / ".venv" / "bin" / "python"
+        if venv_python.exists() and Path(sys.executable).resolve() != venv_python.resolve():
+            os.execv(str(venv_python), [str(venv_python), *sys.argv])
+        raise
 
 
 def main() -> None:
-    args = parse_args()
-    server = create_server(
-        host=args.host,
-        port=args.port,
-        db_path=Path(args.db),
-        public_base_url=args.base_url,
-    )
+    _ensure_venv()
+    import uvicorn
+    from shortener_app.api import create_app
+
+    parser = argparse.ArgumentParser(description="Run Linkmark URL Shortener.")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8003)
+    parser.add_argument("--db", default="data/shortener.db")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+
     url = f"http://{args.host}:{args.port}"
-    print(f"ShortPulse URL Shortener running at {url} (db: {args.db})")
-    print("Press Ctrl+C to stop.")
+    print(f"Linkmark running at {url} (Docs: {url}/docs)")
     if not args.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down...")
-    finally:
-        server.server_close()
+        threading.Timer(0.9, lambda: webbrowser.open(url)).start()
+
+    app = create_app(db_path=args.db)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

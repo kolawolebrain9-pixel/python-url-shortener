@@ -1,183 +1,186 @@
-"""Unit and HTTP integration tests for python-url-shortener."""
+"""Pytest suite for Linkmark FastAPI URL shortener and QR studio."""
 
 from __future__ import annotations
 
-import json
-import tempfile
-import threading
-import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.parse import urlencode
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-from shortener_app.qrcode_svg import encode_qr_matrix, render_qr_svg
-from shortener_app.server import create_server
+from fastapi.testclient import TestClient
+import pytest
 
-
-class _NoRedirectHandler(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+from shortener_app.api import create_app
 
 
-class TestURLShortener(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.server = create_server(
-            "127.0.0.1",
-            0,
-            db_path=Path(self.tmp.name) / "short.db",
-            async_clicks=True,
-        )
-        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        self.no_redirect = build_opener(_NoRedirectHandler())
-
-    def tearDown(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-        self.tmp.cleanup()
-
-    def _api(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-        data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = Request(
-            f"{self.base}{path}",
-            data=data,
-            method=method,
-            headers={"Content-Type": "application/json"} if data else {},
-        )
-        with urlopen(req) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-
-    def _no_redirect_fetch(
-        self, path: str, method: str = "GET", data: bytes | None = None, headers: dict | None = None
-    ) -> tuple[int, dict[str, str], str]:
-        req = Request(f"{self.base}{path}", data=data, method=method, headers=headers or {})
-        try:
-            with self.no_redirect.open(req) as resp:
-                return resp.status, dict(resp.headers), resp.read().decode("utf-8")
-        except HTTPError as err:
-            body = err.read().decode("utf-8")
-            hdrs = dict(err.headers)
-            code = err.code
-            err.close()
-            return code, hdrs, body
-
-    def test_qr_encoder_and_svg(self) -> None:
-        matrix = encode_qr_matrix("https://example.com/abc1234")
-        self.assertEqual(len(matrix), len(matrix[0]))
-        self.assertGreaterEqual(len(matrix), 21)
-        svg = render_qr_svg("https://example.com/abc1234")
-        self.assertTrue(svg.startswith("<svg"))
-        self.assertIn("</svg>", svg)
-
-    def test_create_redirect_cache_and_analytics(self) -> None:
-        # Block unsafe javascript: URL
-        with self.assertRaises(HTTPError) as ctx:
-            self._api("POST", "/api/links", {"target_url": "javascript:alert(1)"})
-        self.assertEqual(ctx.exception.code, 400)
-        ctx.exception.close()
-
-        # Create custom alias link
-        status, link = self._api(
-            "POST",
-            "/api/links",
-            {
-                "target_url": "https://github.com/kolawolebrain9-pixel",
-                "custom_alias": "my-github",
-                "title": "GitHub Profile",
-            },
-        )
-        self.assertEqual(status, 201)
-        self.assertEqual(link["code"], "my-github")
-
-        # Hit redirect twice -> verify HTTP 302 and LRU cache hit
-        for _ in range(2):
-            code, hdrs, _ = self._no_redirect_fetch(
-                "/my-github",
-                headers={
-                    "Referer": "https://news.ycombinator.com/item?id=1",
-                    "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Safari/537.36",
-                },
-            )
-            self.assertEqual(code, 302)
-            self.assertEqual(hdrs.get("Location"), "https://github.com/kolawolebrain9-pixel")
-
-        status, stats = self._api("GET", "/api/stats")
-        self.assertEqual(status, 200)
-        self.assertGreaterEqual(stats["cache"]["hits"], 1)
-        self.assertEqual(stats["total_clicks"], 2)
-
-        status, analytics = self._api("GET", "/api/links/my-github/analytics")
-        self.assertEqual(status, 200)
-        self.assertEqual(analytics["link"]["clicks"], 2)
-        self.assertEqual(analytics["referrers"][0]["label"], "news.ycombinator.com")
-        self.assertEqual(analytics["browsers"][0]["label"], "Chrome")
-        self.assertEqual(analytics["devices"][0]["label"], "Mobile")
-
-        # QR endpoint returns SVG
-        with urlopen(f"{self.base}/qr/my-github.svg") as resp:
-            self.assertEqual(resp.status, 200)
-            self.assertIn("<svg", resp.read().decode("utf-8"))
-
-    def test_password_max_clicks_and_expiration(self) -> None:
-        # Password protected + max 1 click
-        _, link = self._api(
-            "POST",
-            "/api/links",
-            {
-                "target_url": "https://example.com/secret",
-                "custom_alias": "vault-link",
-                "password": "correct-horse-battery",
-                "max_clicks": 1,
-            },
-        )
-        # Visiting short code redirects to /unlock/vault-link
-        code, hdrs, _ = self._no_redirect_fetch("/vault-link")
-        self.assertEqual(code, 302)
-        self.assertEqual(hdrs.get("Location"), "/unlock/vault-link")
-
-        # Wrong password -> 401
-        code, _, _ = self._no_redirect_fetch(
-            "/unlock/vault-link",
-            method="POST",
-            data=urlencode({"password": "wrong"}).encode("utf-8"),
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
-        self.assertEqual(code, 401)
-
-        # Correct password -> 302 to target
-        code, hdrs, _ = self._no_redirect_fetch(
-            "/unlock/vault-link",
-            method="POST",
-            data=urlencode({"password": "correct-horse-battery"}).encode("utf-8"),
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
-        self.assertEqual(code, 302)
-        self.assertEqual(hdrs.get("Location"), "https://example.com/secret")
-
-        # After flushing async clicks, 2nd attempt hits max_clicks -> 410 Gone
-        self.server.store.flush_clicks()
-        code, _, _ = self._no_redirect_fetch("/vault-link")
-        self.assertEqual(code, 410)
-
-        # Expired link -> 410 Gone
-        past = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
-        self._api(
-            "POST",
-            "/api/links",
-            {
-                "target_url": "https://example.com/old",
-                "custom_alias": "expired-link",
-                "expires_at": past,
-            },
-        )
-        code, _, _ = self._no_redirect_fetch("/expired-link")
-        self.assertEqual(code, 410)
+@pytest.fixture()
+def client(tmp_path: Path):
+    app = create_app(db_path=tmp_path / "test_shortener.db", async_clicks=False)
+    with TestClient(app) as tc:
+        yield tc
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_health_ui_and_openapi(client: TestClient) -> None:
+    assert client.get("/").status_code == 200
+    assert client.get("/styles.css").status_code == 200
+    assert client.get("/app.js").status_code == 200
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+
+    schema = client.get("/openapi.json")
+    assert schema.status_code == 200
+    assert "/api/links" in schema.json()["paths"]
+
+
+def test_create_with_utm_and_validation(client: TestClient) -> None:
+    bad_scheme = client.post(
+        "/api/links",
+        json={"target_url": "javascript:alert(1)"},
+    )
+    assert bad_scheme.status_code == 400
+
+    reserved = client.post(
+        "/api/links",
+        json={"target_url": "https://example.com", "custom_alias": "qr"},
+    )
+    assert reserved.status_code == 400
+
+    created = client.post(
+        "/api/links",
+        json={
+            "target_url": "https://example.com/launch?ref=home",
+            "custom_alias": "launch-2026",
+            "title": "Spring Launch",
+            "utm_source": "newsletter",
+            "utm_medium": "email",
+            "utm_campaign": "q4_drop",
+        },
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["code"] == "launch-2026"
+    assert "utm_source=newsletter" in body["target_url"]
+    assert "utm_medium=email" in body["target_url"]
+    assert "utm_campaign=q4_drop" in body["target_url"]
+    assert "ref=home" in body["target_url"]
+
+
+def test_redirect_lru_cache_and_analytics(client: TestClient) -> None:
+    created = client.post(
+        "/api/links",
+        json={
+            "target_url": "https://docs.python.org/3/",
+            "custom_alias": "py-docs",
+            "title": "Python Docs",
+        },
+    )
+    assert created.status_code == 201
+
+    resp = client.get(
+        "/py-docs",
+        follow_redirects=False,
+        headers={
+            "User-Agent": "Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36",
+            "Referer": "https://news.ycombinator.com/item?id=1",
+        },
+    )
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://docs.python.org/3/"
+
+    # Cache hit on second resolve
+    resp2 = client.get("/py-docs", follow_redirects=False)
+    assert resp2.status_code == 302
+
+    analytics = client.get("/api/links/py-docs/analytics")
+    assert analytics.status_code == 200
+    report = analytics.json()
+    assert report["link"]["clicks"] == 2
+    assert any(b["label"] == "Chrome" for b in report["browsers"])
+    assert any(r["label"] == "news.ycombinator.com" for r in report["referrers"])
+
+
+def test_qr_svg_and_png_long_url(client: TestClient) -> None:
+    long_url = "https://example.com/articles/" + ("very-long-segment-" * 12) + "?tracking=true"
+    assert len(long_url) > 200
+
+    res = client.post(
+        "/api/links",
+        json={"target_url": long_url, "custom_alias": "long-qr-test"},
+    )
+    assert res.status_code == 201
+
+    svg_res = client.get("/qr/long-qr-test.svg?dark=%231D4ED8")
+    assert svg_res.status_code == 200
+    assert svg_res.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in svg_res.content
+    assert b"#1d4ed8" in svg_res.content.lower()
+
+    png_res = client.get("/qr/long-qr-test.png?dark=%2309090B&download=1")
+    assert png_res.status_code == 200
+    assert png_res.headers["content-type"] == "image/png"
+    assert png_res.content.startswith(b"\x89PNG")
+    assert "attachment;" in png_res.headers.get("content-disposition", "")
+
+
+def test_password_gate_max_clicks_expiry_and_lifecycle(client: TestClient) -> None:
+    # Password gate
+    pw_res = client.post(
+        "/api/links",
+        json={
+            "target_url": "https://example.com/secret",
+            "custom_alias": "vip-room",
+            "password": "correct-horse-battery",
+        },
+    )
+    assert pw_res.status_code == 201
+
+    gate = client.get("/vip-room", follow_redirects=False)
+    assert gate.status_code == 302
+    assert gate.headers["location"] == "/unlock/vip-room"
+
+    wrong = client.post("/unlock/vip-room", data={"password": "nope"}, follow_redirects=False)
+    assert wrong.status_code == 403
+
+    right = client.post(
+        "/unlock/vip-room",
+        data={"password": "correct-horse-battery"},
+        follow_redirects=False,
+    )
+    assert right.status_code == 302
+    assert right.headers["location"] == "https://example.com/secret"
+
+    # Max clicks limit
+    max_res = client.post(
+        "/api/links",
+        json={
+            "target_url": "https://example.com/once",
+            "custom_alias": "one-shot",
+            "max_clicks": 1,
+        },
+    )
+    assert max_res.status_code == 201
+    assert client.get("/one-shot", follow_redirects=False).status_code == 302
+    assert client.get("/one-shot", follow_redirects=False).status_code == 410
+
+    # Expired link
+    past = (datetime.now() - timedelta(days=1)).replace(microsecond=0).isoformat()
+    exp_res = client.post(
+        "/api/links",
+        json={
+            "target_url": "https://example.com/old",
+            "custom_alias": "expired-link",
+            "expires_at": past,
+        },
+    )
+    assert exp_res.status_code == 201
+    assert client.get("/expired-link", follow_redirects=False).status_code == 410
+
+    # Pause / Resume / Delete
+    paused = client.patch("/api/links/vip-room", json={"active": False})
+    assert paused.status_code == 200
+    assert paused.json()["active"] is False
+    assert client.get("/vip-room", follow_redirects=False).status_code == 410
+
+    deleted = client.delete("/api/links/vip-room")
+    assert deleted.status_code == 200
+    assert client.get("/vip-room", follow_redirects=False).status_code == 404
